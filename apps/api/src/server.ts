@@ -4,9 +4,12 @@ import { migrate, pool } from "./db.js";
 import { failInterrupted } from "./ingest/pipeline.js";
 
 async function main() {
-  for (const key of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"] as const) {
-    const needed = key === "ANTHROPIC_API_KEY" ? config.llmProvider === "anthropic" : config.embeddingProvider === "openai";
-    if (needed && !process.env[key]) console.warn(`${key} is not set: answers or uploads will fail.`);
+  const needed = new Set<string>();
+  if (config.llmProvider === "anthropic") needed.add("ANTHROPIC_API_KEY");
+  if (config.llmProvider === "gemini" || config.embeddingProvider === "gemini") needed.add("GEMINI_API_KEY");
+  if (config.embeddingProvider === "openai") needed.add("OPENAI_API_KEY");
+  for (const key of needed) {
+    if (!process.env[key]) console.warn(`${key} is not set: answers or uploads will fail.`);
   }
   await migrate();
   await failInterrupted();

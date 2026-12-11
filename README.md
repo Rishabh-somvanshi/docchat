@@ -5,12 +5,15 @@ the documents don't answer the question, DocChat says so instead of guessing.
 
 ## Run it
 
-You need Docker, an Anthropic API key (answers) and an OpenAI API key (embeddings for search).
+You need Docker and a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) (a Google account, no card).
 
 ```bash
-cp .env.example .env    # add ANTHROPIC_API_KEY and OPENAI_API_KEY
+cp .env.example .env    # set GEMINI_API_KEY
 docker compose up --build
 ```
+
+Gemini is used for both answers and embeddings by default. Claude (`LLM_PROVIDER=anthropic`) and OpenAI embeddings
+(`EMBEDDING_PROVIDER=openai`) are supported too; see `.env.example`.
 
 Open http://localhost:3000, create an account and upload a PDF, Word, text or Markdown file.
 
@@ -26,13 +29,13 @@ Answer-quality checks with the real models: `cd apps/api && npm run eval`.
 2. **Chunks.** Text is split into ~800-token chunks at headings. A table is never split in the middle of a row: long
    tables are split between rows and each piece repeats the header row, so "Q3 revenue for South" still makes sense
    on its own. Each chunk keeps its page number and section heading.
-3. **Embeddings.** Each chunk is embedded with the document name and heading in front, stored in Postgres with pgvector.
+3. **Embeddings.** Each chunk is embedded (Gemini `gemini-embedding-001`, 1536 dimensions) with the document name and heading in front, and stored in Postgres with pgvector.
 4. **Search.** A question runs two searches: vector similarity (meaning) and Postgres full-text (exact words, numbers,
    names). Results are merged with reciprocal rank fusion. Short follow-ups ("and in Q2?") are searched together with
    the previous question.
 5. **Refuse early.** If nothing found is close enough (low similarity and not all the question's words present), the
    app answers "I couldn't find this in your documents" without calling the model.
-6. **Answer.** Claude gets the question and the top excerpts, numbered, and must cite `[n]` for every claim or return
+6. **Answer.** The model (Gemini by default, or Claude) gets the question and the top excerpts, numbered, and must cite `[n]` for every claim or return
    `found: false`. The server drops citations to excerpts that weren't sent, and an answer left with no valid citation
    becomes a refusal. The UI shows each citation with document, version, page and the quoted text.
 
@@ -52,6 +55,9 @@ Answer-quality checks with the real models: `cd apps/api && npm run eval`.
   so injected text can't change the format. The eval includes a document that tries to inject an instruction.
 - **Delete means gone.** Deleting a document deletes all versions and chunks, and replaces old chat answers that
   quoted it ("This answer was removed because it used a document you deleted"). Deleting the account deletes everything.
+- **Swappable models, free by default.** Answers and embeddings sit behind small interfaces. Gemini's free tier means
+  anyone can run it without paying; Claude is a one-line switch for answers. The safety checks don't depend on the
+  model: the server validates citations either way, and output that isn't valid JSON counts as "not found".
 - **Postgres for everything.** One database for users, text, vectors and full-text search. Simpler to run and to
   reason about than a separate vector store, and fine for one user's documents.
 - **Background processing in the API process.** Uploads return immediately and are processed in an in-process queue
@@ -78,8 +84,9 @@ Answer-quality checks with the real models: `cd apps/api && npm run eval`.
    The answer still has to cite, and the cited text is shown.
 3. **The refusal threshold is tuned on a small eval.** Too high refuses good questions, too low lets weak matches
    through to the model.
-4. **Cost and time on huge documents.** A 500-page PDF means thousands of embeddings at upload; there is no progress bar
-   beyond "Reading…".
+4. **Rate limits and time on huge documents.** A 500-page PDF means thousands of embeddings at upload. On Gemini's free
+   tier that can hit rate limits; the client retries with backoff, but a big upload can take minutes, and there is no
+   progress bar beyond "Reading…".
 
 ## AI setup
 

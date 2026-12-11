@@ -1,4 +1,4 @@
-# One command: cp .env.example .env, add your keys, then `docker compose up --build`.
+# One command: cp .env.example .env, add a free Gemini key, then `docker compose up --build`.
 # Open http://localhost:3000
 services:
   db:
@@ -20,10 +20,13 @@ services:
     build: ./apps/api
     environment:
       DATABASE_URL: postgres://docchat:docchat@db:5432/docchat
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-claude-opus-5-5}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     depends_on:

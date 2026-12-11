@@ -6,13 +6,18 @@ export interface Embedder {
   embed(texts: string[]): Promise<number[][]>;
 }
 
+/** OpenAI's API, or Gemini through its OpenAI-compatible endpoint (same request shape). */
 class OpenAIEmbedder implements Embedder {
-  private client = new OpenAI();
+  private client =
+    config.embeddingProvider === "gemini"
+      ? new OpenAI({ apiKey: config.geminiApiKey, baseURL: config.geminiBaseUrl, maxRetries: 6 })
+      : new OpenAI({ maxRetries: 6 });
   async embed(texts: string[]): Promise<number[][]> {
     const out: number[][] = [];
-    // Batch to stay well under request limits on long documents.
-    for (let i = 0; i < texts.length; i += 96) {
-      const batch = texts.slice(i, i + 96);
+    // Batch to stay under request limits on long documents (Gemini takes up to 100 inputs per request).
+    // The SDK retries rate-limit errors with backoff, which the free tier needs on big uploads.
+    for (let i = 0; i < texts.length; i += 90) {
+      const batch = texts.slice(i, i + 90);
       const res = await this.client.embeddings.create({
         model: config.embeddingModel,
         input: batch,

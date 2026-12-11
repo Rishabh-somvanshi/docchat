@@ -6,16 +6,21 @@ function num(name: string, fallback: number): number {
   return n;
 }
 
+const embeddingProvider = (process.env.EMBEDDING_PROVIDER || "gemini") as "gemini" | "openai" | "mock";
+const llmProvider = (process.env.LLM_PROVIDER || "gemini") as "gemini" | "anthropic" | "mock";
+
 export const config = {
   port: num("PORT", 4000),
   databaseUrl: process.env.DATABASE_URL ?? "postgres://docchat:docchat@localhost:5432/docchat",
-  // "openai" for real embeddings, "mock" for offline tests only.
-  embeddingProvider: (process.env.EMBEDDING_PROVIDER ?? "openai") as "openai" | "mock",
-  embeddingModel: process.env.EMBEDDING_MODEL ?? "text-embedding-3-small",
+  // Embeddings: "gemini" (free key from Google AI Studio), "openai", or "mock" for offline tests only.
+  embeddingProvider: embeddingProvider,
+  embeddingModel: process.env.EMBEDDING_MODEL || (embeddingProvider === "openai" ? "text-embedding-3-small" : "gemini-embedding-001"),
   embeddingDim: num("EMBEDDING_DIM", 1536),
-  // "anthropic" for real answers, "mock" for offline tests only.
-  llmProvider: (process.env.LLM_PROVIDER ?? "anthropic") as "anthropic" | "mock",
-  llmModel: process.env.LLM_MODEL ?? "claude-opus-5-5",
+  // Answers: "gemini" (free key), "anthropic" (Claude), or "mock" for offline tests only.
+  llmProvider: llmProvider,
+  llmModel: process.env.LLM_MODEL || (llmProvider === "anthropic" ? "claude-opus-5-5" : "gemini-3.8-flash"),
+  geminiApiKey: process.env.GEMINI_API_KEY ?? "",
+  geminiBaseUrl: process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai/",
   maxUploadBytes: num("MAX_UPLOAD_MB", 25) * 1024 * 1024,
   sessionDays: num("SESSION_DAYS", 7),
   // Retrieval tuning

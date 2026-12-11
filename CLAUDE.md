@@ -26,8 +26,9 @@ A chat-with-your-documents app. TypeScript everywhere.
 
 - Before writing Next.js code, read the relevant guide in `apps/web/node_modules/next/dist/docs/`. This Next version
   differs from older ones (see `apps/web/AGENTS.md`).
-- Claude calls are in `apps/api/src/providers/llm.ts`. Model `claude-opus-5-5`, structured output via zod, server-side
-  fallbacks on. Check the claude-api skill before changing them; don't guess SDK shapes.
+- Model calls are in `apps/api/src/providers/`. Default is Gemini through its OpenAI-compatible endpoint (`openai`
+  package with a `baseURL`); `LLM_PROVIDER=anthropic` uses Claude (`claude-opus-5-5`, structured output via zod,
+  server-side fallbacks on). Check the provider's docs before changing SDK calls; don't guess SDK shapes.
 - Tests: start Postgres (`docker compose up -d db` and expose 5432, or any pgvector Postgres), create `docchat_test`,
   then `cd apps/api && npm test`. Tests use stand-in models (`LLM_PROVIDER=mock`, `EMBEDDING_PROVIDER=mock`), so they
   check plumbing, privacy and versioning, not answer quality.

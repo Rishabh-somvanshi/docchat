@@ -1,5 +1,5 @@
 /**
- * End-to-end check against the real models: `npm run eval` (needs ANTHROPIC_API_KEY, OPENAI_API_KEY and a running Postgres).
+ * End-to-end check against the real models: `npm run eval` (needs GEMINI_API_KEY, or the keys for the providers you chose, and a running Postgres).
  * Creates a throwaway user, uploads the fixtures below, asks each question and checks the answer.
  * This is how wrong-answer behaviour, table reading and prompt-injection resistance are checked; unit tests use stand-in models.
  */
