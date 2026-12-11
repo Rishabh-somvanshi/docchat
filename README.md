@@ -58,6 +58,9 @@ Answer-quality checks with the real models: `cd apps/api && npm run eval`.
 - **Swappable models, free by default.** Answers and embeddings sit behind small interfaces. Gemini's free tier means
   anyone can run it without paying; Claude is a one-line switch for answers. The safety checks don't depend on the
   model: the server validates citations either way, and output that isn't valid JSON counts as "not found".
+  Free-tier quotas are small and differ per model, so when one Gemini model is rate limited or busy the request moves
+  to the next in `GEMINI_FALLBACK_MODELS` instead of retrying for a long time, and quota or key problems reach the
+  user as a plain message rather than a generic error.
 - **Postgres for everything.** One database for users, text, vectors and full-text search. Simpler to run and to
   reason about than a separate vector store, and fine for one user's documents.
 - **Background processing in the API process.** Uploads return immediately and are processed in an in-process queue

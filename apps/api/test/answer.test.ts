@@ -19,3 +19,24 @@ describe("finalizeAnswer", () => {
     expect(out).toEqual({ content: NOT_FOUND, citations: [], grounded: false });
   });
 });
+
+describe("parseDraft", () => {
+  it("reads JSON wrapped in fences or text", async () => {
+    const { parseDraft } = await import("../src/providers/llm.js");
+    expect(parseDraft('```json\n{"found": true, "answer": "Yes [1]"}\n```')).toEqual({ found: true, answer: "Yes [1]" });
+    expect(parseDraft('Here you go: {"found": false, "answer": "Not stated"}')).toEqual({ found: false, answer: "Not stated" });
+    expect(parseDraft("no json here").refused).toBe(true);
+  });
+});
+
+describe("providerErrorResponse", () => {
+  it("turns rate limits and bad keys into clear messages", async () => {
+    const OpenAI = (await import("openai")).default;
+    const { providerErrorResponse } = await import("../src/errors.js");
+    const rateLimited = OpenAI.APIError.generate(429, { error: { message: "quota" } }, "quota", new Headers());
+    expect(providerErrorResponse(rateLimited)?.status).toBe(429);
+    const badKey = OpenAI.APIError.generate(401, { error: { message: "bad key" } }, "bad key", new Headers());
+    expect(providerErrorResponse(badKey)?.message).toMatch(/API key/);
+    expect(providerErrorResponse(new Error("plain"))).toBeNull();
+  });
+});

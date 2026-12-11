@@ -109,14 +109,46 @@ class AnthropicLlm implements Llm {
 /**
  * Gemini through its OpenAI-compatible endpoint. The free tier needs only a Google account.
  * Output is JSON checked against the same schema; anything that doesn't parse counts as "not found".
+ * Free-tier quotas are small and differ per model, so a model that is rate limited, busy or
+ * unknown hands the request to the next one instead of retrying for a long time.
  */
 class GeminiLlm implements Llm {
-  private client = new OpenAI({ apiKey: config.geminiApiKey, baseURL: config.geminiBaseUrl, maxRetries: 4 });
+  private client = new OpenAI({ apiKey: config.geminiApiKey, baseURL: config.geminiBaseUrl, maxRetries: 1, timeout: 60_000 });
+  private models = [...new Set([config.llmModel, ...config.geminiFallbackModels])];
+
+  private async complete(
+    params: Omit<OpenAI.Chat.ChatCompletionCreateParamsNonStreaming, "model">,
+  ): Promise<string> {
+    let lastError: unknown;
+    for (const model of this.models) {
+      try {
+        const response = await this.client.chat.completions.create({ ...params, model });
+        return response.choices[0]?.message?.content ?? "";
+      } catch (err) {
+        lastError = err;
+        if (!(err instanceof OpenAI.APIError)) throw err;
+        // Some models reject structured output: try the same model once with the JSON instruction alone.
+        if (err.status === 400 && params.response_format) {
+          try {
+            const { response_format: _rf, ...rest } = params;
+            const response = await this.client.chat.completions.create({ ...rest, model });
+            return response.choices[0]?.message?.content ?? "";
+          } catch (retryErr) {
+            lastError = retryErr;
+            if (!(retryErr instanceof OpenAI.APIError)) throw retryErr;
+          }
+        }
+        const status = (lastError as InstanceType<typeof OpenAI.APIError>).status;
+        console.warn(`Gemini model ${model} failed (${status ?? "no status"}); trying the next model`);
+        if (status === 401 || status === 403) throw lastError; // a bad key won't work on any model
+      }
+    }
+    throw lastError;
+  }
 
   async answer(question: string, excerpts: Excerpt[], history: { role: "user" | "assistant"; content: string }[]) {
     const recent = history.slice(-6).map((m) => ({ role: m.role, content: m.content }));
-    const response = await this.client.chat.completions.create({
-      model: config.llmModel,
+    const text = await this.complete({
       temperature: 0,
       response_format: {
         type: "json_schema",
@@ -138,19 +170,11 @@ class GeminiLlm implements Llm {
         { role: "user", content: `<excerpts>\n${renderExcerpts(excerpts)}\n</excerpts>\n\nQuestion: ${question}` },
       ],
     });
-    const text = response.choices[0]?.message?.content ?? "";
-    try {
-      const parsed = AnswerSchema.safeParse(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
-      if (parsed.success) return parsed.data;
-    } catch {
-      // fall through
-    }
-    return { found: false, answer: "I couldn't answer this one.", refused: true };
+    return parseDraft(text);
   }
 
   async summarize(documentName: string, text: string): Promise<string> {
-    const response = await this.client.chat.completions.create({
-      model: config.llmModel,
+    const out = await this.complete({
       temperature: 0,
       messages: [
         { role: "system", content: SUMMARY_SYSTEM },
@@ -160,8 +184,23 @@ class GeminiLlm implements Llm {
         },
       ],
     });
-    return (response.choices[0]?.message?.content ?? "").trim();
+    return out.trim();
   }
+}
+
+/** Reads the model's JSON reply, tolerating code fences or text around the object. */
+export function parseDraft(text: string): DraftAnswer {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    try {
+      const parsed = AnswerSchema.safeParse(JSON.parse(text.slice(start, end + 1)));
+      if (parsed.success) return parsed.data;
+    } catch {
+      // fall through
+    }
+  }
+  return { found: false, answer: "I couldn't answer this one.", refused: true };
 }
 
 /** Offline stand-in for tests: answers with the best excerpt, cited, or not found. */

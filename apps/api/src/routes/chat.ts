@@ -65,25 +65,36 @@ chatRouter.post("/:id/messages", async (req, res) => {
     )
   ).rows.reverse();
 
-  const userMsg = (
-    await pool.query(
-      `INSERT INTO messages (conversation_id, user_id, role, content) VALUES ($1, $2, 'user', $3)
-       RETURNING id, role, content, citations, grounded, created_at AS "createdAt"`,
-      [id, req.userId, question],
-    )
-  ).rows[0];
-  if (history.length === 0) {
-    await pool.query("UPDATE conversations SET title = $2 WHERE id = $1", [id, question.slice(0, 80)]);
-  }
-
+  // Answer first, then save the question and answer together, so a failed answer leaves no stray question behind.
   const answer = await answerQuestion(req.userId!, question, history, documentIds);
-  const assistantMsg = (
-    await pool.query(
-      `INSERT INTO messages (conversation_id, user_id, role, content, citations, grounded)
-       VALUES ($1, $2, 'assistant', $3, $4::jsonb, $5)
-       RETURNING id, role, content, citations, grounded, created_at AS "createdAt"`,
-      [id, req.userId, answer.content, JSON.stringify(answer.citations), answer.grounded],
-    )
-  ).rows[0];
+  const client = await pool.connect();
+  let userMsg, assistantMsg;
+  try {
+    await client.query("BEGIN");
+    userMsg = (
+      await client.query(
+        `INSERT INTO messages (conversation_id, user_id, role, content) VALUES ($1, $2, 'user', $3)
+         RETURNING id, role, content, citations, grounded, created_at AS "createdAt"`,
+        [id, req.userId, question],
+      )
+    ).rows[0];
+    assistantMsg = (
+      await client.query(
+        `INSERT INTO messages (conversation_id, user_id, role, content, citations, grounded, created_at)
+         VALUES ($1, $2, 'assistant', $3, $4::jsonb, $5, clock_timestamp())
+         RETURNING id, role, content, citations, grounded, created_at AS "createdAt"`,
+        [id, req.userId, answer.content, JSON.stringify(answer.citations), answer.grounded],
+      )
+    ).rows[0];
+    if (history.length === 0) {
+      await client.query("UPDATE conversations SET title = $2 WHERE id = $1", [id, question.slice(0, 80)]);
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
   res.status(201).json({ messages: [userMsg, assistantMsg] });
 });

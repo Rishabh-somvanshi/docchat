@@ -18,7 +18,12 @@ export const config = {
   embeddingDim: num("EMBEDDING_DIM", 1536),
   // Answers: "gemini" (free key), "anthropic" (Claude), or "mock" for offline tests only.
   llmProvider: llmProvider,
-  llmModel: process.env.LLM_MODEL || (llmProvider === "anthropic" ? "claude-opus-5-5" : "gemini-3.8-flash"),
+  llmModel: process.env.LLM_MODEL || (llmProvider === "anthropic" ? "claude-opus-5-5" : "gemini-3.5-flash-lite"),
+  // Tried in order when the main Gemini model is rate limited, busy or unavailable.
+  geminiFallbackModels: (process.env.GEMINI_FALLBACK_MODELS || "gemini-3.1-flash-lite,gemini-3.8-flash")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean),
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
   geminiBaseUrl: process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai/",
   maxUploadBytes: num("MAX_UPLOAD_MB", 25) * 1024 * 1024,

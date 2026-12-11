@@ -34,8 +34,8 @@ export function ChatPanel({ conversationId, hasDocuments, onConversationCreated 
     setPending(q);
     setQuestion("");
     setError(null);
+    let id = conversationId;
     try {
-      let id = conversationId;
       if (!id) {
         id = (await api<{ conversation: { id: string } }>("/conversations", { method: "POST", body: "{}" })).conversation.id;
       }
@@ -97,7 +97,11 @@ export function ChatPanel({ conversationId, hasDocuments, onConversationCreated 
             Ask
           </button>
         </div>
-        {error && <p className="mx-auto mt-2 max-w-3xl text-sm text-red-700">{error}</p>}
+        {error && (
+          <p role="alert" className="mx-auto mt-2 max-w-3xl rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            {error}
+          </p>
+        )}
       </form>
     </main>
   );

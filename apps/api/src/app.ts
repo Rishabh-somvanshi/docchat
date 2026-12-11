@@ -7,6 +7,7 @@ import { documentsRouter } from "./routes/documents.js";
 import { chatRouter } from "./routes/chat.js";
 import { HttpError } from "./errors.js";
 import { config } from "./config.js";
+import { providerErrorResponse } from "./errors.js";
 
 export function createApp() {
   const app = express();
@@ -40,6 +41,12 @@ export function createApp() {
       res.status(tooBig ? 413 : 400).json({
         error: tooBig ? `Files can be up to ${config.maxUploadBytes / 1024 / 1024} MB` : err.message,
       });
+      return;
+    }
+    const provider = providerErrorResponse(err);
+    if (provider) {
+      console.error(`AI provider error ${provider.upstreamStatus ?? ""}:`, (err as Error).message);
+      res.status(provider.status).json({ error: provider.message });
       return;
     }
     console.error(err);
